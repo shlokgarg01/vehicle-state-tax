@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { CCard, CCardBody, CCardHeader, CCol, CForm, CFormSwitch, CRow } from '@coreui/react'
+import {
+  CCard,
+  CCardBody,
+  CCardHeader,
+  CCol,
+  CForm,
+  CFormSelect,
+  CFormSwitch,
+  CRow,
+} from '@coreui/react'
 import TextInput from '../../components/Form/TextInput'
 import TextArea from '../../components/Form/TextArea'
 import Button from '../../components/Form/Button'
@@ -28,6 +37,14 @@ const {
 
 const BOOL_TRUE = ['true', '1', 'yes', 'y', 'on']
 
+// Gateways selectable from Admin. The backend falls back to Pay0 when the key is unset.
+const PAYMENT_GATEWAY_OPTIONS = [
+  { value: Constants.PAYMENT_GATEWAY.PAYVST, label: 'PayVST' },
+  { value: Constants.PAYMENT_GATEWAY.PAYGIC, label: 'Paygic' },
+  { value: Constants.PAYMENT_GATEWAY.PAY0, label: 'Pay0' },
+]
+const DEFAULT_PAYMENT_GATEWAY = Constants.PAYMENT_GATEWAY.PAY0
+
 const toBool = (val) => {
   if (typeof val === 'boolean') return val
   if (val === null || val === undefined) return false
@@ -44,11 +61,14 @@ const AdminSettings = () => {
   const initialRefundDeductionPercent = values?.[REFUND_DEDUCTION_PERCENT] ?? '0'
   const initialNotice = values?.[NOTICE] || ''
   const initialAppMinVersion = values?.[APP_MIN_VERSION] || '0'
-  const initialPayVstLive = useMemo(() => {
-    const gateway = String(values?.[PAYMENT_GATEWAY] || '').toLowerCase()
-    if (gateway === Constants.PAYMENT_GATEWAY.PAYVST) return true
-    return false
-  }, [values?.[PAYMENT_GATEWAY]])
+  const initialPaymentGateway = useMemo(
+    () => String(values?.[PAYMENT_GATEWAY] || DEFAULT_PAYMENT_GATEWAY).trim().toLowerCase(),
+    [values?.[PAYMENT_GATEWAY]],
+  )
+  // If the DB holds a gateway not offered here (e.g. sbiepay), show it so the admin isn't misled.
+  const isUnlistedGateway = !PAYMENT_GATEWAY_OPTIONS.some(
+    (option) => option.value === initialPaymentGateway,
+  )
 
   const initialLeaderboardEnabled = useMemo(
     () => toBool(values?.[REFERRAL_LEADERBOARD_ENABLED] ?? 'true'),
@@ -60,7 +80,7 @@ const AdminSettings = () => {
 
   const [welcomeToggle, setWelcomeToggle] = useState(false)
   const [taxToggle, setTaxToggle] = useState(false)
-  const [payVstLiveToggle, setPayVstLiveToggle] = useState(false)
+  const [paymentGateway, setPaymentGateway] = useState(DEFAULT_PAYMENT_GATEWAY)
   const [refundPassword, setRefundPassword] = useState('')
   const [refundDeductionPercent, setRefundDeductionPercent] = useState('0')
   const [notice, setNotice] = useState('')
@@ -117,8 +137,8 @@ const AdminSettings = () => {
   }, [initialAppMinVersion])
 
   useEffect(() => {
-    setPayVstLiveToggle(initialPayVstLive)
-  }, [initialPayVstLive])
+    setPaymentGateway(initialPaymentGateway)
+  }, [initialPaymentGateway])
 
   useEffect(() => {
     setLeaderboardEnabled(initialLeaderboardEnabled)
@@ -294,13 +314,15 @@ const AdminSettings = () => {
       }
       changes.push({ key: APP_MIN_VERSION, value: appMinVersion.trim() })
     }
-    if (payVstLiveToggle !== initialPayVstLive) {
-      changes.push({
-        key: PAYMENT_GATEWAY,
-        value: payVstLiveToggle
-          ? Constants.PAYMENT_GATEWAY.PAYVST
-          : Constants.PAYMENT_GATEWAY.PAY0,
-      })
+    if (paymentGateway !== initialPaymentGateway) {
+      const isValidGateway = PAYMENT_GATEWAY_OPTIONS.some(
+        (option) => option.value === paymentGateway,
+      )
+      if (!isValidGateway) {
+        showToast('Please select a valid payment gateway', 'error')
+        return
+      }
+      changes.push({ key: PAYMENT_GATEWAY, value: paymentGateway })
     }
     if (leaderboardEnabled !== initialLeaderboardEnabled) {
       changes.push({
@@ -346,17 +368,37 @@ const AdminSettings = () => {
         <CCardBody>
           <CForm onSubmit={handleSubmit}>
             <CRow className="mb-4">
-              <CCol md={8} className="d-flex align-items-center justify-content-between">
+              <CCol
+                md={8}
+                className="d-flex align-items-center justify-content-between gap-3 flex-wrap"
+              >
                 <div>
-                  <h6 className="mb-1">PayVST Payment Gateway</h6>
+                  <label htmlFor="paymentGateway" className="h6 mb-1 d-block">
+                    Payment Gateway
+                  </label>
                   <p className="text-muted small mb-0">
-                    When enabled, payment links use PayVST. When disabled, Pay0 is used.
+                    New payment links are created with the selected gateway. Orders already
+                    created keep checking status with whichever gateway is selected.
                   </p>
                 </div>
-                <CFormSwitch
-                  checked={payVstLiveToggle}
-                  onChange={(e) => setPayVstLiveToggle(e.target.checked)}
-                />
+                <div style={{ minWidth: 220, maxWidth: 280, flex: '0 0 220px' }}>
+                  <CFormSelect
+                    id="paymentGateway"
+                    value={paymentGateway}
+                    onChange={(e) => setPaymentGateway(e.target.value)}
+                  >
+                    {isUnlistedGateway && (
+                      <option value={initialPaymentGateway} disabled>
+                        {initialPaymentGateway} (current, not selectable)
+                      </option>
+                    )}
+                    {PAYMENT_GATEWAY_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </CFormSelect>
+                </div>
               </CCol>
             </CRow>
 

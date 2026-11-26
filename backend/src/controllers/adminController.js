@@ -13,7 +13,12 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { sendUsersListOnMail } from "../utils/sendNotifications.js";
-import { formatReadableDateTime } from "../helpers/dateHelper.js";
+import {
+  formatReadableDateTime,
+  formatIstDateTime,
+  formatReportBoundaryLabel,
+  parseReportDateRange,
+} from "../helpers/dateHelper.js";
 import ExcelJS from "exceljs";
 
 const parseBooleanField = (value, defaultValue = false) => {
@@ -402,16 +407,13 @@ export const triggerUsersExport = asyncHandler(async (req, res, next) => {
 export const dashboardAnalytics = async (req, res) => {
   try {
     let { startDate, endDate } = req.query;
-    if (!startDate || !endDate) {
-      return res.status(400).json({
-        success: false,
-        message: "startDate and endDate are required",
-      });
+    const range = parseReportDateRange(startDate, endDate);
+    if (range.error) {
+      return res.status(400).json({ success: false, message: range.error });
     }
 
-    startDate = new Date(`${startDate}T00:00:00+05:30`);
-    endDate = new Date(`${endDate}T23:59:59.999+05:30`);
-    // endDate.setHours(18, 29, 59, 999);
+    startDate = range.start;
+    endDate = range.end;
     let baseQuery = {
       createdAt: {
         $gte: startDate,
@@ -648,16 +650,15 @@ export const dashboardAnalytics = async (req, res) => {
 
 export const exportFinancialReportExcel = async (req, res) => {
   try {
-    let { startDate, endDate } = req.query;
-    if (!startDate || !endDate) {
-      return res.status(400).json({
-        success: false,
-        message: "startDate and endDate are required",
-      });
+    const { startDate, endDate } = req.query;
+    const range = parseReportDateRange(startDate, endDate);
+    if (range.error) {
+      return res.status(400).json({ success: false, message: range.error });
     }
 
-    const start = new Date(`${startDate}T00:00:00+05:30`);
-    const end = new Date(`${endDate}T23:59:59.999+05:30`);
+    const { start, end } = range;
+    const rangeLabel = `${formatReportBoundaryLabel(startDate)} to ${formatReportBoundaryLabel(endDate)}`;
+    const fileSafe = (value) => String(value).replace("T", "_").replace(/:/g, "-");
 
     const taxes = await Tax.find({
       createdAt: { $gte: start, $lte: end },
@@ -688,7 +689,7 @@ export const exportFinancialReportExcel = async (req, res) => {
     // Title Row - Simple dark text, no green colors
     worksheet.mergeCells("A1:I1");
     const titleCell = worksheet.getCell("A1");
-    titleCell.value = `Financial Payments Report (${startDate} to ${endDate})`;
+    titleCell.value = `Financial Payments Report (${rangeLabel})`;
     titleCell.font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF111827" } };
     titleCell.alignment = { vertical: "middle", horizontal: "center" };
     worksheet.getRow(1).height = 24;
@@ -760,7 +761,7 @@ export const exportFinancialReportExcel = async (req, res) => {
         paymentMethodStr = "Gateway";
       }
 
-      const formattedDate = formatReadableDateTime(tax.createdAt);
+      const formattedDate = formatIstDateTime(tax.createdAt);
 
       const row = worksheet.addRow([
         formattedDate,
@@ -799,7 +800,7 @@ export const exportFinancialReportExcel = async (req, res) => {
     });
 
     // Reduced column widths
-    const tightWidths = [18, 15, 14, 14, 14, 15, 15, 15, 15];
+    const tightWidths = [22, 15, 14, 14, 14, 15, 15, 15, 15];
     worksheet.columns.forEach((column, index) => {
       let maxLength = 0;
       column.eachCell({ includeEmpty: true }, (cell) => {
@@ -819,7 +820,7 @@ export const exportFinancialReportExcel = async (req, res) => {
     );
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename=Financial_Report_${startDate}_to_${endDate}.xlsx`
+      `attachment; filename=Financial_Report_${fileSafe(startDate)}_to_${fileSafe(endDate)}.xlsx`
     );
 
     await workbook.xlsx.write(res);

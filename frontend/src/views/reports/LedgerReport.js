@@ -29,93 +29,127 @@ import {
   cilWallet,
 } from '@coreui/icons'
 import { getDashboardData } from '../../actions/dashboardAction'
-import DateSelector from '../../components/Form/DateSelector'
 import { formatDateInput } from '../../helpers/Date'
+import { showToast } from '../../utils/toast'
 import axiosInstance from '../../utils/config'
+
+// Values use the `datetime-local` format (YYYY-MM-DDTHH:mm). The backend reads them as IST.
+const DAY_START_TIME = '00:00'
+const DAY_END_TIME = '23:59'
+const toStartOfDay = (date) => `${formatDateInput(date)}T${DAY_START_TIME}`
+const toEndOfDay = (date) => `${formatDateInput(date)}T${DAY_END_TIME}`
+
+const formatDateTimeLabel = (value) => {
+  if (!value) return ''
+  const [datePart, timePart = DAY_START_TIME] = value.split('T')
+  const [year, month, day] = datePart.split('-').map(Number)
+  const [hours, minutes] = timePart.split(':').map(Number)
+  const date = new Date(year, month - 1, day, hours, minutes)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })
+}
+
+const toFileSafe = (value) => value.replace('T', '_').replace(/:/g, '-')
 
 const LedgerReport = () => {
   const dispatch = useDispatch()
   const { loading, data, error } = useSelector((state) => state.dashboard)
 
-  const todayStr = formatDateInput(new Date())
-  const dYest = new Date()
-  dYest.setDate(dYest.getDate() - 1)
-  const yesterdayStr = formatDateInput(dYest)
+  const today = new Date()
 
   const [activePreset, setActivePreset] = useState('today')
-  const [startDate, setStartDate] = useState(todayStr)
-  const [endDate, setEndDate] = useState(todayStr)
+  const [startDateTime, setStartDateTime] = useState(toStartOfDay(today))
+  const [endDateTime, setEndDateTime] = useState(toEndOfDay(today))
+  // The range the report on screen was fetched for (inputs may be edited before Apply).
+  const [appliedRange, setAppliedRange] = useState({
+    start: toStartOfDay(today),
+    end: toEndOfDay(today),
+  })
   const [downloadingExcel, setDownloadingExcel] = useState(false)
 
+  const isValidRange = (start, end) => Boolean(start && end) && start <= end
+
   const fetchReport = (start, end) => {
+    setAppliedRange({ start, end })
     dispatch(getDashboardData({ startDate: start, endDate: end }))
   }
 
+  const applyPreset = (preset, start, end) => {
+    setActivePreset(preset)
+    setStartDateTime(start)
+    setEndDateTime(end)
+    fetchReport(start, end)
+  }
+
   const handleApply = () => {
+    if (!startDateTime || !endDateTime) {
+      showToast('Please select both start and end date & time', 'error')
+      return
+    }
+    if (!isValidRange(startDateTime, endDateTime)) {
+      showToast('Start date & time must be before end date & time', 'error')
+      return
+    }
     setActivePreset('custom')
-    fetchReport(startDate, endDate)
+    fetchReport(startDateTime, endDateTime)
   }
 
-  const handleStartDateChange = (val) => {
-    setStartDate(val)
+  const handleStartDateTimeChange = (val) => {
+    setStartDateTime(val)
     setActivePreset('custom')
   }
 
-  const handleEndDateChange = (val) => {
-    setEndDate(val)
+  const handleEndDateTimeChange = (val) => {
+    setEndDateTime(val)
     setActivePreset('custom')
   }
 
   const setToday = () => {
-    setActivePreset('today')
-    setStartDate(todayStr)
-    setEndDate(todayStr)
-    fetchReport(todayStr, todayStr)
+    const now = new Date()
+    applyPreset('today', toStartOfDay(now), toEndOfDay(now))
   }
 
   const setYesterday = () => {
-    setActivePreset('yesterday')
-    setStartDate(yesterdayStr)
-    setEndDate(yesterdayStr)
-    fetchReport(yesterdayStr, yesterdayStr)
+    const d = new Date()
+    d.setDate(d.getDate() - 1)
+    applyPreset('yesterday', toStartOfDay(d), toEndOfDay(d))
   }
 
   const setLast7Days = () => {
     const d = new Date()
     d.setDate(d.getDate() - 6)
-    const start = formatDateInput(d)
-    setActivePreset('last7days')
-    setStartDate(start)
-    setEndDate(todayStr)
-    fetchReport(start, todayStr)
+    applyPreset('last7days', toStartOfDay(d), toEndOfDay(new Date()))
   }
 
   const setThisMonth = () => {
     const now = new Date()
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1)
-    const start = formatDateInput(firstDay)
-    setActivePreset('thisMonth')
-    setStartDate(start)
-    setEndDate(todayStr)
-    fetchReport(start, todayStr)
+    applyPreset('thisMonth', toStartOfDay(firstDay), toEndOfDay(now))
   }
 
   const handleDownloadExcel = async () => {
+    // Export the range currently shown on screen, not unapplied edits in the inputs.
+    const { start, end } = appliedRange
     try {
       setDownloadingExcel(true)
-      const response = await axiosInstance.get(
-        `api/v1/admin/reports/export-excel?startDate=${startDate}&endDate=${endDate}`,
-        {
-          responseType: 'blob',
-        },
-      )
+      const params = new URLSearchParams({ startDate: start, endDate: end }).toString()
+      const response = await axiosInstance.get(`api/v1/admin/reports/export-excel?${params}`, {
+        responseType: 'blob',
+      })
 
       const url = window.URL.createObjectURL(new Blob([response.data]))
       const link = document.createElement('a')
       link.href = url
       link.setAttribute(
         'download',
-        `Financial_Report_${startDate}_to_${endDate}.xlsx`,
+        `Financial_Report_${toFileSafe(start)}_to_${toFileSafe(end)}.xlsx`,
       )
       document.body.appendChild(link)
       link.click()
@@ -130,7 +164,7 @@ const LedgerReport = () => {
   }
 
   useEffect(() => {
-    fetchReport(startDate, endDate)
+    fetchReport(startDateTime, endDateTime)
   }, [])
 
   const counts = data?.counts || {}
@@ -158,7 +192,7 @@ const LedgerReport = () => {
     all_india_permit: 'All India Permit',
   }
 
-  const dateDisplayStr = startDate === endDate ? startDate : `${startDate} to ${endDate}`
+  const dateDisplayStr = `${formatDateTimeLabel(appliedRange.start)} to ${formatDateTimeLabel(appliedRange.end)}`
 
   return (
     <CContainer fluid className="py-3">
@@ -257,7 +291,7 @@ const LedgerReport = () => {
           gap: 0.35rem;
           margin: 0;
         }
-        .date-picker-wrapper input[type="date"] {
+        .date-picker-wrapper input[type="datetime-local"] {
           height: 36px;
           border-radius: 8px;
           border: 1px solid #cbd5e1;
@@ -273,7 +307,7 @@ const LedgerReport = () => {
           display: inline-flex;
           align-items: center;
         }
-        .date-picker-wrapper input[type="date"]:focus {
+        .date-picker-wrapper input[type="datetime-local"]:focus {
           border-color: #10b981;
           background-color: #ffffff;
           box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
@@ -288,7 +322,7 @@ const LedgerReport = () => {
             Daily Financial Report
           </h3>
           <p className="text-muted small mb-0">
-            Simple accounting overview from <span className="fw-semibold text-dark">{dateDisplayStr}</span> (both dates included).
+            Simple accounting overview from <span className="fw-semibold text-dark">{dateDisplayStr}</span> (start & end time included, IST).
           </p>
         </div>
         <div className="d-flex align-items-center gap-2 mt-2 mt-md-0">
@@ -353,22 +387,30 @@ const LedgerReport = () => {
               </div>
             </div>
 
-            {/* Right Controls: Start Date + End Date Pickers + Apply Button */}
+            {/* Right Controls: Start + End Date-Time Pickers + Apply Button */}
             <div className="d-flex align-items-center gap-2 flex-wrap">
               <div className="date-picker-wrapper">
-                <span className="small text-muted fw-semibold me-1">Start:</span>
-                <DateSelector
-                  id="reportStartDate"
-                  value={startDate}
-                  onChange={(e) => handleStartDateChange(e.target.value)}
+                <label htmlFor="reportStartDateTime" className="small text-muted fw-semibold me-1 mb-0">
+                  Start:
+                </label>
+                <input
+                  id="reportStartDateTime"
+                  type="datetime-local"
+                  value={startDateTime}
+                  max={endDateTime || undefined}
+                  onChange={(e) => handleStartDateTimeChange(e.target.value)}
                 />
               </div>
               <div className="date-picker-wrapper">
-                <span className="small text-muted fw-semibold me-1">End:</span>
-                <DateSelector
-                  id="reportEndDate"
-                  value={endDate}
-                  onChange={(e) => handleEndDateChange(e.target.value)}
+                <label htmlFor="reportEndDateTime" className="small text-muted fw-semibold me-1 mb-0">
+                  End:
+                </label>
+                <input
+                  id="reportEndDateTime"
+                  type="datetime-local"
+                  value={endDateTime}
+                  min={startDateTime || undefined}
+                  onChange={(e) => handleEndDateTimeChange(e.target.value)}
                 />
               </div>
               <button
@@ -376,6 +418,7 @@ const LedgerReport = () => {
                 className="btn btn-sm btn-success text-white fw-semibold rounded-2 px-3 d-inline-flex align-items-center justify-content-center"
                 style={{ height: '36px' }}
                 onClick={handleApply}
+                disabled={!isValidRange(startDateTime, endDateTime)}
               >
                 Apply
               </button>

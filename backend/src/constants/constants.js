@@ -15,6 +15,7 @@ const CONSTANTS = {
   PAYMENT_GATEWAY: {
     PAY0: "pay0",
     PAYVST: "payvst",
+    PAYGIC: "paygic",
     PAYINDIA: "payindia",
     SBIEPAY: "sbiepay",
   },

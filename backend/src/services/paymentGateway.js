@@ -1,5 +1,6 @@
 import Pay0Service from "./pay0.js";
 import PayVSTService from "./payVST.js";
+import PaygicService from "./paygic.js";
 import PayIndiaService from "./payIndia.js";
 import SBIePayService from "./sbiePay.js";
 import ConstantsManager from "../managers/constantsManager.js";
@@ -15,6 +16,10 @@ export const getPaymentGateway = async () => {
 
   if (gateway === CONSTANTS.PAYMENT_GATEWAY.PAYVST) {
     return PayVSTService;
+  }
+
+  if (gateway === CONSTANTS.PAYMENT_GATEWAY.PAYGIC) {
+    return PaygicService;
   }
 
   if (gateway === CONSTANTS.PAYMENT_GATEWAY.PAYINDIA) {
