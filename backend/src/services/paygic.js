@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import axios from "axios";
 import config from "../config/config.js";
 import CONSTANTS from "../constants/constants.js";
@@ -132,6 +133,30 @@ const postWithToken = async (path, body) => {
   return result.data;
 };
 
+const RANDOM_FIRST_NAMES = [
+  "Aarav", "Vivaan", "Aditya", "Arjun", "Rohan", "Karan", "Rahul", "Amit",
+  "Vikram", "Sanjay", "Priya", "Ananya", "Neha", "Pooja", "Sneha", "Kavya",
+  "Riya", "Divya", "Meera", "Isha",
+];
+const RANDOM_LAST_NAMES = [
+  "Sharma", "Verma", "Gupta", "Singh", "Kumar", "Patel", "Mehta", "Joshi",
+  "Agarwal", "Reddy", "Nair", "Iyer", "Chopra", "Malhotra", "Yadav", "Jain",
+];
+const RANDOM_EMAIL_DOMAINS = ["gmail.com", "yahoo.com", "outlook.com"];
+
+const pick = (list) => list[crypto.randomInt(list.length)];
+
+/** Random customer name + email sent to Paygic in place of real details. */
+const generateRandomCustomer = () => {
+  const first = pick(RANDOM_FIRST_NAMES);
+  const last = pick(RANDOM_LAST_NAMES);
+  const suffix = crypto.randomInt(100, 10000);
+  return {
+    name: `${first} ${last}`,
+    email: `${first}.${last}${suffix}@${pick(RANDOM_EMAIL_DOMAINS)}`.toLowerCase(),
+  };
+};
+
 /** Paygic payment page URL creation. */
 const createPaymentLink = async (
   orderId,
@@ -151,6 +176,8 @@ const createPaymentLink = async (
     ""
   );
 
+  const randomCustomer = generateRandomCustomer();
+
   let data;
   try {
     data = await postWithToken("/createPaymentPage", {
@@ -158,8 +185,8 @@ const createPaymentLink = async (
       merchantReferenceId: orderId,
       amount: orderAmount,
       customer_mobile: mobileNumber,
-      customer_name: mobileNumber,
-      customer_email: mobileNumber,
+      customer_name: randomCustomer.name,
+      customer_email: randomCustomer.email,
       // order_id lets /paymentRedirect confirm the order right away (same as Pay0/PayVST).
       redirect_URL: `${publicBackendUrl}/api/v1/tax/paymentRedirect?order_id=${encodeURIComponent(orderId)}`,
       failed_URL: "",
