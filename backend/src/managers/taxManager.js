@@ -105,7 +105,7 @@ class TaxManager {
     return taxEntry;
   };
 
-  static cancelTax = async (taxId, cancellationReason) => {
+  static cancelTax = async (taxId, cancellationReason, cancelledById) => {
     const reason = String(cancellationReason || "").trim();
     if (!reason) {
       throw new ErrorHandler("Cancellation reason is required", 400);
@@ -124,9 +124,10 @@ class TaxManager {
       {
         status: CONSTANTS.ORDER_STATUS.CANCELLED,
         cancellationReason: reason,
+        whoCancelled: cancelledById,
       },
       { new: true, runValidators: true }
-    );
+    ).populate("whoCancelled", "username");
   };
 
   static createTaxWithWalletPayment = async (userId, taxData) => {

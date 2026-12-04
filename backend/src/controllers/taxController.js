@@ -81,6 +81,7 @@ export const getAllTaxes = async (req, res) => {
     // Sort after filtering to optimize index usage
     apiFeature.query = apiFeature.query.sort({ createdAt: sort === 'asc' ? 1 : -1 });
     apiFeature.query = apiFeature.query.populate("whoCompleted");
+    apiFeature.query = apiFeature.query.populate("whoCancelled", "username");
 
     apiFeature = apiFeature.pagination(resultsPerPage);
     const taxes = await apiFeature.query;
@@ -396,7 +397,8 @@ export const updateTax = async (req, res) => {
     if (req.body.status === CONSTANTS.ORDER_STATUS.CANCELLED) {
       const updatedTax = await TaxManager.cancelTax(
         id,
-        req.body.cancellationReason
+        req.body.cancellationReason,
+        req.user._id
       );
       await ReferralManager.handleOrderDisqualified(updatedTax);
       return res.status(200).json({

@@ -65,6 +65,10 @@ const taxSchema = new mongoose.Schema(
       required: true,
     },
     cancellationReason: { type: String, default: "" },
+    whoCancelled: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: COLLECTION_NAMES.EMPLOYEE,
+    },
   },
   { timestamps: true }
 );
