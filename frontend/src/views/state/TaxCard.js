@@ -146,7 +146,7 @@ const TaxCard = ({ data, onUploadComplete, onRefundComplete, setIsUploading, sho
   const dispatch = useDispatch()
   const { user: loggedInUser } = useSelector((state) => state.user)
   const canViewContactNumber = Boolean(loggedInUser?.canViewContactNumber)
-  const isSuperAdmin = loggedInUser?.username === CONSTANTS.SUPER_ADMIN_USERNAME
+  const isAdmin = loggedInUser?.role === CONSTANTS.ROLES.ADMIN
   const canRefundToWallet =
     loggedInUser?.role === CONSTANTS.ROLES.ADMIN || Boolean(loggedInUser?.canRefund)
   const isEligibleForWalletRefund = (() => {
@@ -346,7 +346,7 @@ const TaxCard = ({ data, onUploadComplete, onRefundComplete, setIsUploading, sho
     data.status === CONSTANTS.ORDER_STATUS.CANCELLED && data.cancellationReason && (
       <FieldRow label="Cancel Reason" value={data.cancellationReason} />
     ),
-    isSuperAdmin && data.status === CONSTANTS.ORDER_STATUS.CANCELLED && data.whoCancelled?.username && (
+    isAdmin && data.status === CONSTANTS.ORDER_STATUS.CANCELLED && data.whoCancelled?.username && (
       <FieldRow label="Who Cancelled" value={data.whoCancelled.username} />
     ),
   ]
